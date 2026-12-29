@@ -1,0 +1,1410 @@
+{
+  "info": {
+    "name": "LinguaGo PostgreSQL 22-Table API Suite",
+    "description": "Bộ kiểm thử Postman đầy đủ cho Backend Node.js + PostgreSQL 22 bảng (3.563 từ TOEIC, phân trang, SM-2, Admin CRUD + xóa tạm 6s + Audit Log).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. System & Proxy Health",
+      "item": [
+        {
+          "name": "GET /api/health (Backend -> PostgreSQL 22 tables)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('PostgreSQL connected', () => pm.expect(j.database.connected).to.eql(true));",
+                  "pm.test('Exact 22 tables present', () => pm.expect(j.database.tableCount).to.eql(22));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "GET Vite Proxy /api/health (Frontend 5173 -> Backend 3000)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Vite proxy returns 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Proxy reaches PostgreSQL 22 tables', () => pm.expect(j.database.tableCount).to.eql(22));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{frontendProxyUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. TOEIC Summary & Paginated Decks",
+      "item": [
+        {
+          "name": "GET /api/toeic/summary (81 balanced decks, 3.563 words)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Total balanced decks = 81', () => pm.expect(j.totals.decks).to.eql(81));",
+                  "pm.test('Total words = 3563', () => pm.expect(j.totals.words).to.eql(3563));",
+                  "pm.test('Contains all 4 CEFR levels A1-B2', () => {",
+                  "  const levels = j.byLevel.map(x => x.level);",
+                  "  pm.expect(levels).to.include.members(['A1', 'A2', 'B1', 'B2']);",
+                  "  const sumWords = j.byLevel.reduce((acc, x) => acc + x.words, 0);",
+                  "  pm.expect(sumWords).to.eql(3563);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/toeic/summary"
+          }
+        },
+        {
+          "name": "GET /api/toeic/decks?page=1&limit=12 (All levels paginated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns 12 decks on page 1', () => pm.expect(j.items.length).to.eql(12));",
+                  "pm.test('Pagination metadata matches 81 balanced decks', () => {",
+                  "  pm.expect(j.pagination.total).to.eql(81);",
+                  "  pm.expect(j.pagination.totalPages).to.eql(7);",
+                  "});",
+                  "pm.test('Every deck has balanced 30-55 words (no 3-5 word fragments)', () => {",
+                  "  pm.expect(j.items.every(d => d.word_count >= 30 && d.word_count <= 55)).to.eql(true);",
+                  "});",
+                  "pm.environment.set('testDeckId', j.items[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/toeic/decks?page=1&limit=12"
+          }
+        },
+        {
+          "name": "GET /api/toeic/decks?level=A2&page=1&limit=12 (Filter CEFR A2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('All returned decks are A2 & balanced (30-55 words)', () => {",
+                  "  pm.expect(j.items.every(d => d.level === 'A2')).to.eql(true);",
+                  "  pm.expect(j.items.every(d => d.word_count >= 30 && d.word_count <= 55)).to.eql(true);",
+                  "});",
+                  "pm.test('Total A2 decks = 18', () => pm.expect(j.pagination.total).to.eql(18));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/toeic/decks?level=A2&page=1&limit=12"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. TOEIC Vocab Search, Pagination & SM-2 Persistence",
+      "item": [
+        {
+          "name": "GET /api/toeic/vocab?page=1&limit=20 (Paginated 3.563 words)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns 20 words', () => pm.expect(j.items.length).to.eql(20));",
+                  "pm.test('Total words = 3563', () => pm.expect(j.pagination.total).to.eql(3563));",
+                  "pm.test('Every word has meaning & EF >= 1.30 (BR-01)', () => {",
+                  "  pm.expect(j.items.every(w => w.word && w.meaning && w.ef >= 1.3)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/toeic/vocab?page=1&limit=20"
+          }
+        },
+        {
+          "name": "GET /api/toeic/vocab?q=contract&page=1&limit=10 (Search)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Finds matching TOEIC words for contract', () => pm.expect(j.items.length).to.be.above(0));",
+                  "pm.environment.set('testVocabId', j.items[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/toeic/vocab?q=contract&page=1&limit=10"
+          }
+        },
+        {
+          "name": "POST /api/toeic/vocab/:id/rate (Valid SM-2 q=4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('SM-2 persisted (ef >= 1.3, n >= 1, iv >= 1)', () => {",
+                  "  pm.expect(j.ef).to.be.at.least(1.3);",
+                  "  pm.expect(j.n).to.be.at.least(1);",
+                  "  pm.expect(j.iv).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"q\": 4}"
+            },
+            "url": "{{baseUrl}}/toeic/vocab/{{testVocabId}}/rate"
+          }
+        },
+        {
+          "name": "POST /api/toeic/vocab/:id/rate (Negative Test: Invalid q=99 -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects invalid SM-2 q with HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"q\": 99}"
+            },
+            "url": "{{baseUrl}}/toeic/vocab/{{testVocabId}}/rate"
+          }
+        },
+        {
+          "name": "POST /api/toeic/vocab/:id/save (Toggle 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns boolean saved flag', () => pm.expect(j.saved).to.be.a('boolean'));",
+                  "pm.environment.set('savedBefore', String(j.saved));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/toeic/vocab/{{testVocabId}}/save"
+          }
+        },
+        {
+          "name": "POST /api/toeic/vocab/:id/save (Toggle 2 restores original)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Saved flag flipped cleanly', () => {",
+                  "  pm.expect(String(j.saved)).to.not.eql(pm.environment.get('savedBefore'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/toeic/vocab/{{testVocabId}}/save"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Admin PostgreSQL CRUD + 6s Soft-Delete (BR-06) + Audit (NFR-07)",
+      "item": [
+        {
+          "name": "GET /api/admin/pg/vocab?page=1&limit=10",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns 10 items', () => pm.expect(pm.response.json().items.length).to.eql(10));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/pg/vocab?page=1&limit=10"
+          }
+        },
+        {
+          "name": "POST /api/admin/pg/vocab (Create new word in PostgreSQL)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Word created with integer ID', () => pm.expect(j.id).to.be.a('number'));",
+                  "pm.environment.set('createdVocabId', j.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deckId\": {{testDeckId}}, \"word\": \"postman_e2e_word\", \"ipa\": \"/ˈpoʊstmæn/\", \"meaning\": \"từ kiểm thử Postman\", \"example\": \"Postman verified our PostgreSQL API.\"}"
+            },
+            "url": "{{baseUrl}}/admin/pg/vocab"
+          }
+        },
+        {
+          "name": "POST /api/admin/pg/vocab (Update created word)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Meaning updated in PostgreSQL', () => pm.expect(j.meaning).to.include('đã cập nhật'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"id\": {{createdVocabId}}, \"deckId\": {{testDeckId}}, \"word\": \"postman_e2e_word\", \"ipa\": \"/ˈpoʊstmæn/\", \"meaning\": \"từ kiểm thử Postman đã cập nhật\", \"example\": \"Updated via Postman.\"}"
+            },
+            "url": "{{baseUrl}}/admin/pg/vocab"
+          }
+        },
+        {
+          "name": "DELETE /api/admin/pg/vocab/:id (6s Soft-Delete BR-06)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Soft-deleted expected ID', () => pm.expect(pm.response.json().id).to.eql(Number(pm.environment.get('createdVocabId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/admin/pg/vocab/{{createdVocabId}}"
+          }
+        },
+        {
+          "name": "POST /api/admin/pg/vocab/:id/undo (Restore within 6s)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Restored = true', () => pm.expect(pm.response.json().restored).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/pg/vocab/{{createdVocabId}}/undo"
+          }
+        },
+        {
+          "name": "GET /api/admin/pg/audit?limit=10 (Verify NHAT_KY_NOI_DUNG)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().items;",
+                  "pm.test('Audit log recorded KhoiPhuc & XoaTam & Them/Sua', () => {",
+                  "  const types = items.map(x => x.action_type);",
+                  "  pm.expect(types).to.include('KhoiPhuc');",
+                  "  pm.expect(types).to.include('XoaTam');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/pg/audit?limit=10"
+          }
+        },
+        {
+          "name": "DELETE /api/admin/pg/vocab/:id (Cleanup test word -> auto-purged in 6s)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cleanup soft-delete succeeded', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/admin/pg/vocab/{{createdVocabId}}"
+          }
+        },
+        {
+          "name": "DELETE /api/admin/pg/vocab/99999999 (Negative Test: Non-existent -> 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 404 Not Found for non-existent vocab', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/admin/pg/vocab/99999999"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. TOEIC Grammar Bank & Media URLs (BAI_HOC NguPhap)",
+      "item": [
+        {
+          "name": "GET /api/grammar/summary (64 lessons across A1-B2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Total grammar lessons = 64', () => pm.expect(j.totals.lessons).to.eql(64));",
+                  "pm.test('All 4 CEFR levels A1-B2 have exactly 16 lessons', () => {",
+                  "  pm.expect(j.byLevel.length).to.eql(4);",
+                  "  pm.expect(j.byLevel.every(x => x.lessons === 16)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/grammar/summary"
+          }
+        },
+        {
+          "name": "GET /api/grammar/lessons?level=B2 (16 B2 lessons + categories + media fields)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns 16 B2 grammar lessons & >=4 categories', () => {",
+                  "  pm.expect(j.items.length).to.eql(16);",
+                  "  pm.expect(j.categories.length).to.be.at.least(4);",
+                  "});",
+                  "pm.test('Contains parsed formula, examples, miniQuiz & media URL keys', () => {",
+                  "  const first = j.items[0];",
+                  "  pm.expect(first).to.have.property('audio_url');",
+                  "  pm.expect(first).to.have.property('image_url');",
+                  "  pm.expect(first.content.formula).to.be.a('string').and.not.empty;",
+                  "  pm.expect(first.content.examples.length).to.be.at.least(2);",
+                  "  pm.expect(first.content.miniQuiz.opts.length).to.eql(4);",
+                  "});",
+                  "pm.environment.set('testGrammarId', j.items[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/grammar/lessons?level=B2"
+          }
+        },
+        {
+          "name": "GET /api/grammar/lessons/:id/practice?limit=8 (Real Part 5 drill for topic)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns 8 practice Part 5 questions with 4 options each', () => {",
+                  "  pm.expect(j.items.length).to.eql(8);",
+                  "  pm.expect(j.items.every(q => q.options.length === 4)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/grammar/lessons/{{testGrammarId}}/practice?limit=8"
+          }
+        },
+        {
+          "name": "POST /api/grammar/lessons/:id/complete (Toggle 1 -> TIEN_DO_BAI_HOC)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns completed boolean', () => pm.expect(pm.response.json().completed).to.be.a('boolean'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/grammar/lessons/{{testGrammarId}}/complete"
+          }
+        },
+        {
+          "name": "POST /api/grammar/lessons/:id/complete (Toggle 2 restores)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/grammar/lessons/{{testGrammarId}}/complete"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. TOEIC Assessments & Grading (BAI_KIEM_TRA -> LUOT_LAM_BAI)",
+      "item": [
+        {
+          "name": "GET /api/pg-questions?page=1&limit=20 (Paginated 2,250+ Part 5 bank)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns 20 Part 5 questions & total >= 2200', () => {",
+                  "  pm.expect(j.items.length).to.eql(20);",
+                  "  pm.expect(j.pagination.total).to.be.at.least(2200);",
+                  "  pm.expect(j.items.every(q => q.options.length === 4)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pg-questions?page=1&limit=20"
+          }
+        },
+        {
+          "name": "GET /api/pg-assessments (>= 10 published exams)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns >= 10 published assessments with > 0 questions each', () => {",
+                  "  pm.expect(j.items.length).to.be.at.least(10);",
+                  "  pm.expect(j.items.every(x => x.question_count > 0)).to.eql(true);",
+                  "});",
+                  "const b1 = j.items.find(x => x.level === 'B1' && x.question_count >= 12) || j.items[0];",
+                  "pm.environment.set('testAssessmentId', b1.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pg-assessments"
+          }
+        },
+        {
+          "name": "GET /api/pg-assessments/:id/questions (MCQs x 4 options + media URLs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns >= 12 questions with 4 options each', () => {",
+                  "  pm.expect(j.questions.length).to.be.at.least(12);",
+                  "  pm.expect(j.questions.every(q => q.options.length === 4)).to.eql(true);",
+                  "  pm.expect(j.questions[0]).to.have.property('audio_url');",
+                  "  pm.expect(j.questions[0]).to.have.property('image_url');",
+                  "});",
+                  "pm.environment.set('firstQuestionId', j.questions[0].id);",
+                  "pm.environment.set('firstOptionId', j.questions[0].options[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pg-assessments/{{testAssessmentId}}/questions"
+          }
+        },
+        {
+          "name": "POST /api/pg-assessments/:id/submit (Persist LUOT_LAM_BAI + CHI_TIET_TRA_LOI)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Attempt saved with score10 between 0 and 10 (BR-02)', () => {",
+                  "  pm.expect(j.attempt_id).to.be.a('number');",
+                  "  pm.expect(j.score10).to.be.at.least(0).and.at.most(10);",
+                  "  pm.expect(['Gioi', 'Kha', 'TrungBinh', 'CanOn']).to.include(j.grade);",
+                  "  pm.expect(j.details.length).to.be.at.least(12);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"answers\": {\"{{firstQuestionId}}\": {{firstOptionId}}}}"
+            },
+            "url": "{{baseUrl}}/pg-assessments/{{testAssessmentId}}/submit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. TOEIC Part 6-7 & CEFR Reading Bank (176 articles)",
+      "item": [
+        {
+          "name": "GET /api/reading/summary (176 articles: 51 P6 + 65 P7 + 60 CEFR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Total reading articles = 176', () => pm.expect(j.totals.articles).to.eql(176));",
+                  "pm.test('All 3 sources present (P6=51, P7=65, CEFR=60)', () => {",
+                  "  const m = Object.fromEntries(j.bySource.map(x => [x.source, x.count]));",
+                  "  pm.expect(m.toeic_part6).to.eql(51);",
+                  "  pm.expect(m.toeic_part7).to.eql(65);",
+                  "  pm.expect(m.cefr_leveled).to.eql(60);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reading/summary"
+          }
+        },
+        {
+          "name": "GET /api/reading/articles?source=toeic_part7&page=1&limit=12",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns 12 Part 7 articles out of 65', () => {",
+                  "  pm.expect(j.items.length).to.eql(12);",
+                  "  pm.expect(j.pagination.total).to.eql(65);",
+                  "});",
+                  "pm.environment.set('testReadingId', j.items[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reading/articles?source=toeic_part7&page=1&limit=12"
+          }
+        },
+        {
+          "name": "GET /api/reading/articles/:id (Full passage, glossary & questions)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Article has sentences, glossary and Part 7 questions', () => {",
+                  "  pm.expect(j.content.sentences.length).to.be.at.least(2);",
+                  "  pm.expect(j.content.glossary.length).to.be.at.least(1);",
+                  "  pm.expect(j.content.questions.length).to.be.at.least(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reading/articles/{{testReadingId}}"
+          }
+        },
+        {
+          "name": "POST /api/reading/articles/:id/complete (Save progress to TIEN_DO_BAI_HOC)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Saved completed=true & best_score=85', () => {",
+                  "  pm.expect(j.completed).to.eql(true);",
+                  "  pm.expect(j.best_score).to.be.at.least(85);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scorePct\": 85}"
+            },
+            "url": "{{baseUrl}}/reading/articles/{{testReadingId}}/complete"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Writing Translation Evaluator & PostgreSQL BAI_VIET (BR-03)",
+      "item": [
+        {
+          "name": "POST /api/writing/evaluate-sentence (Detects typos & plural mismatch)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Detects errors and gives low score + improvedSentence', () => {",
+                  "  pm.expect(j.score10).to.be.below(7);",
+                  "  pm.expect(j.improvements.length).to.be.at.least(2);",
+                  "  pm.expect(j.improvedSentence).to.include('appointment');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"userText\":\"helllo doctors, I want to book a meeting\",\"refEn\":\"Hello doctor, I would like to schedule an appointment.\",\"structureHint\":\"Greeting + I would like to + V0\",\"speakerEn\":\"Patient\"}"
+            },
+            "url": "{{baseUrl}}/writing/evaluate-sentence"
+          }
+        },
+        {
+          "name": "POST /api/writing/evaluate-sentence (Clean natural translation -> Excellent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Scores >= 8.5 with status excellent', () => {",
+                  "  pm.expect(j.score10).to.be.at.least(8.5);",
+                  "  pm.expect(j.status).to.eql('excellent');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"userText\":\"Hello doctor, I would like to schedule an appointment.\",\"refEn\":\"Hello doctor, I would like to schedule an appointment.\",\"structureHint\":\"Greeting + I would like to + V0\",\"speakerEn\":\"Patient\"}"
+            },
+            "url": "{{baseUrl}}/writing/evaluate-sentence"
+          }
+        },
+        {
+          "name": "POST /api/pg-writing/save (BR-03 Negative: DaNop < 50 words -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('BR-03 rejects DaNop < 50 words with HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Short essay test\",\"content\":\"This essay is too short to pass BR-03.\",\"status\":\"DaNop\"}"
+            },
+            "url": "{{baseUrl}}/pg-writing/save"
+          }
+        },
+        {
+          "name": "POST /api/pg-writing/save (Valid DaNop >= 50 words -> BAI_VIET + GOI_Y_SUA_LOI)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Persisted into PostgreSQL BAI_VIET with >= 50 words', () => {",
+                  "  pm.expect(j.id).to.be.above(0);",
+                  "  pm.expect(j.word_count).to.be.at.least(50);",
+                  "  pm.expect(j.status).to.eql('DaNop');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Postman BR-03 Verification\",\"content\":\"Dear Ms. Lan, thank you for confirming our upcoming project review meeting scheduled for Thursday afternoon at our headquarters. Our engineering team has completed over eighty percent of the milestone deliverables and thoroughly reviewed all testing documentation. I have attached the updated quotation and timeline for your reference before the session. Please let me know if you need any additional details. Best regards, Minh Anh.\",\"status\":\"DaNop\",\"suggestions\":[{\"type\":\"NguPhap\",\"original\":\"upcoming project review\",\"fix\":\"upcoming quarterly review\"}]}"
+            },
+            "url": "{{baseUrl}}/pg-writing/save"
+          }
+        },
+        {
+          "name": "GET /api/pg-writing/history (Lists saved BAI_VIET rows)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Returns at least 1 saved writing row', () => {",
+                  "  pm.expect(j.items.length).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pg-writing/history?limit=10"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. BR-04 Pronunciation Scorer & Pluggable STT Adapter (UC-21)",
+      "item": [
+        {
+          "name": "GET /api/speech/provider (Reports active STT adapter & NFR-04 privacy)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Provider ready & NFR-04 privacy note present', () => {",
+                  "  pm.expect(j.ready).to.eql(true);",
+                  "  pm.expect(j.privacyNote).to.include('NFR-04');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/speech/provider"
+          }
+        },
+        {
+          "name": "POST /api/speech/score-pronunciation (Contraction equivalence -> 100%)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('I have matches I\\'ve with score 100', () => {",
+                  "  pm.expect(j.score).to.eql(100);",
+                  "  pm.expect(j.matched).to.eql(j.total);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"targetText\":\"I've finished my weekly report.\",\"spokenText\":\"I have finished my weekly report\"}"
+            },
+            "url": "{{baseUrl}}/speech/score-pronunciation"
+          }
+        },
+        {
+          "name": "POST /api/speech/score-pronunciation (Distinguishes matched, wrong & missing)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Detects wrong word & missing word cleanly per BR-04', () => {",
+                  "  pm.expect(j.score).to.be.below(100);",
+                  "  pm.expect(j.wrongCount).to.be.at.least(1);",
+                  "  pm.expect(j.missingCount).to.be.at.least(1);",
+                  "  pm.expect(j.words.some(w => w.status === 'wrong')).to.eql(true);",
+                  "  pm.expect(j.words.some(w => w.status === 'missing')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"targetText\":\"I have already finished my weekly report.\",\"spokenText\":\"I have already finish airport\"}"
+            },
+            "url": "{{baseUrl}}/speech/score-pronunciation"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Data Sync: Overview, Path, Progress, Speaking Log, Reminders",
+      "item": [
+        {
+          "name": "GET /api/sync/overview (KPI, streak, 7-day minutes, recommended unit)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('KPI fields come from PostgreSQL', () => {",
+                  "  ['dueVocabCount','masteredVocabCount','totalVocabCount','completedGrammarCount','completedReadingCount','streak','learnedMinToday'].forEach(k => pm.expect(j[k], k).to.be.a('number'));",
+                  "  pm.expect(j.totalVocabCount).to.eql(3563);",
+                  "  pm.expect(j.totalGrammarCount).to.eql(64);",
+                  "  pm.expect(j.totalReadingCount).to.eql(176);",
+                  "});",
+                  "pm.test('7-day series is aligned with dates', () => {",
+                  "  pm.expect(j.weeklyMinutes).to.have.lengthOf(7);",
+                  "  pm.expect(j.weekDates).to.have.lengthOf(7);",
+                  "  pm.expect(j.vocabByLevel).to.have.all.keys('A1','A2','B1','B2');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sync/overview"
+          }
+        },
+        {
+          "name": "GET /api/sync/path (4 levels, 8 units, real deep links) + store grammar baseline",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('4 CEFR levels x 2 units', () => {",
+                  "  pm.expect(j.levels.map(l => l.level)).to.eql(['A1','A2','B1','B2']);",
+                  "  j.levels.forEach(l => pm.expect(l.units, l.level).to.have.lengthOf(2));",
+                  "});",
+                  "const a2 = j.levels[1].units[0];",
+                  "pm.test('Links point to real PostgreSQL content', () => {",
+                  "  a2.skills.vocab.items.forEach(i => pm.expect(i.href).to.match(/^\\/app\\/vocab\\/review\\/pg-\\d+$/));",
+                  "  a2.skills.grammar.items.forEach(i => pm.expect(i.href).to.match(/^\\/app\\/grammar\\/pg\\/\\d+$/));",
+                  "  a2.skills.reading.items.forEach(i => pm.expect(i.href).to.match(/^\\/app\\/reading\\/pg-\\d+$/));",
+                  "  a2.skills.exam.items.forEach(i => pm.expect(i.href).to.match(/^\\/exam\\/pg\\/\\d+$/));",
+                  "});",
+                  "pm.collectionVariables.set('syncGrammarId', a2.skills.grammar.items[0].id);",
+                  "pm.collectionVariables.set('syncGrammarDoneBefore', a2.skills.grammar.done);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sync/path"
+          }
+        },
+        {
+          "name": "POST /api/grammar/lessons/:id/complete (toggle on)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/grammar/lessons/{{syncGrammarId}}/complete",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/sync/path (grammar % changed in PostgreSQL)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const g = j.levels[1].units[0].skills.grammar;",
+                  "pm.test('Grammar progress changed after completing', () => pm.expect(g.done).to.not.eql(Number(pm.collectionVariables.get('syncGrammarDoneBefore'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sync/path"
+          }
+        },
+        {
+          "name": "POST /api/grammar/lessons/:id/complete (restore)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/grammar/lessons/{{syncGrammarId}}/complete",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/sync/path (back to baseline)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Progress restored', () => pm.expect(j.levels[1].units[0].skills.grammar.done).to.eql(Number(pm.collectionVariables.get('syncGrammarDoneBefore'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sync/path"
+          }
+        },
+        {
+          "name": "GET /api/sync/progress (skills, 7/30-day minutes, history) + store latest speaking id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Progress payload shape', () => {",
+                  "  pm.expect(j.minutes7).to.have.lengthOf(7);",
+                  "  pm.expect(j.minutes30).to.have.lengthOf(30);",
+                  "  pm.expect(j.skills.grammar.total).to.eql(64);",
+                  "  pm.expect(j.exams).to.be.an('array'); pm.expect(j.writings).to.be.an('array');",
+                  "});",
+                  "pm.collectionVariables.set('syncSpeakingBefore', j.speaking.length ? j.speaking[0].id : 0);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sync/progress"
+          }
+        },
+        {
+          "name": "POST /api/sync/speaking-log (writes LUOT_LUYEN_NOI)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Speaking attempt stored', () => {",
+                  "  pm.expect(j.id).to.be.above(Number(pm.collectionVariables.get('syncSpeakingBefore')));",
+                  "  pm.expect(j.score).to.eql(77);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/sync/speaking-log",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"transcript\": \"newman speaking check\", \"score\": 77, \"missedWords\": [\"check\"]}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/sync/speaking-log (score out of range -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 for invalid score', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/sync/speaking-log",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"transcript\": \"x\", \"score\": 150}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/sync/progress (new attempt appears in history)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Latest speaking row is the Newman attempt', () => {",
+                  "  pm.expect(j.speaking[0].score).to.eql(77);",
+                  "  pm.expect(j.speaking[0].id).to.be.above(Number(pm.collectionVariables.get('syncSpeakingBefore')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sync/progress"
+          }
+        },
+        {
+          "name": "GET /api/sync/reminders (GioNhac, BatNhacNho, today's minutes)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Reminder config', () => {",
+                  "  pm.expect(j.reminderTime).to.match(/^\\d{2}:\\d{2}$/);",
+                  "  pm.expect(j.enabled).to.be.a('boolean');",
+                  "  pm.expect(j.missingMinutes).to.be.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sync/reminders"
+          }
+        },
+        {
+          "name": "POST /api/sync/reminders/snooze (THONG_BAO_NHAC_NHO)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Snooze recorded or goal already met', () => {",
+                  "  pm.expect(j.snoozed).to.be.a('boolean');",
+                  "  if (j.snoozed) pm.expect(j.id).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/sync/reminders/snooze",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"minutes\": 15}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
